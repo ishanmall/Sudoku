@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>3D Physics & Math Sudoku</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Top HUD -->
+  <header class="hud-top">
+    <div class="hud-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>SUDOKU<span>3D</span></h1>
+      </div>
+
+      <button id="btn-mode-open" class="pill-btn mode-pill easy" title="Change Difficulty">
+        <span id="hud-mode-label">EASY</span>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+
+      <button id="btn-new-game" class="pill-btn restart-pill" title="Generate a Fresh New Puzzle">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        <span>New</span>
+      </button>
+    </div>
+
+    <div class="hud-stats">
+      <div class="stat-chip">
+        <span class="stat-label">TIME</span>
+        <span id="hud-timer" class="stat-value">00:00</span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">LIVES</span>
+        <span id="hud-mistakes" class="stat-value">5 / 5</span>
+      </div>
+      <div class="stat-chip entropy-chip" title="Puzzle Candidate Shannon Entropy (Higher = Harder)">
+        <span class="stat-label">ENTROPY H</span>
+        <span id="hud-entropy" class="stat-value">0.0 b</span>
+      </div>
+      <div class="stat-chip physics-chip" title="Live Gravitational Board Torque">
+        <span class="stat-label">TORQUE τ</span>
+        <span id="hud-torque" class="stat-value">0.00 N·m</span>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <button id="btn-cam-lock" class="icon-btn" title="Lock / Unlock 3D Orbit (L)">
+        <svg id="icon-unlock" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+        <svg id="icon-lock" class="hidden" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </button>
+      <button id="btn-cam-reset" class="icon-btn" title="Center Camera View (R)">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="3"/><path d="M3 12h4m10 0h4M12 3v4m0 10v4"/></svg>
+      </button>
+      <button id="btn-sound" class="icon-btn active" title="Toggle Sound">
+        <svg id="icon-sound-on" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Answer Mode Banner -->
+  <div id="answer-banner" class="answer-banner hidden">
+    <span class="answer-dot"></span>
+    <span>Full Solution Displayed</span>
+    <button id="btn-banner-hide" class="banner-btn">Hide</button>
+    <button id="btn-banner-new" class="banner-btn primary">New Puzzle</button>
+  </div>
+
+  <!-- Toast Feedback -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Bottom Controls & Number Pad -->
+  <footer class="hud-bottom">
+    <div class="action-bar">
+      <button id="btn-undo" class="action-btn" title="Undo (Z)">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+        <span>Undo</span>
+      </button>
+      <button id="btn-erase" class="action-btn" title="Erase (Backspace)">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 20H7L3 16a1 1 0 0 1 0-1.41l9.59-9.59a2 2 0 0 1 2.82 0l5.18 5.18a2 2 0 0 1 0 2.82L14 20"/></svg>
+        <span>Erase</span>
+      </button>
+      <button id="btn-notes" class="action-btn" title="Pencil Notes (N)">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        <span>Notes <em id="notes-badge">OFF</em></span>
+      </button>
+      <button id="btn-hint" class="action-btn" title="Hint (H)">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>
+        <span>Hint (<em id="hints-left">3</em>)</span>
+      </button>
+      <button id="btn-answer" class="action-btn answer-btn" title="Reveal or Hide Full Solved Sudoku (A)">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span id="answer-btn-label">Answer</span>
+      </button>
+    </div>
+
+    <div class="numpad" id="numpad">
+      <button class="num-btn" data-num="1"><span class="n">1</span><span class="rem" id="rem-1">9</span></button>
+      <button class="num-btn" data-num="2"><span class="n">2</span><span class="rem" id="rem-2">9</span></button>
+      <button class="num-btn" data-num="3"><span class="n">3</span><span class="rem" id="rem-3">9</span></button>
+      <button class="num-btn" data-num="4"><span class="n">4</span><span class="rem" id="rem-4">9</span></button>
+      <button class="num-btn" data-num="5"><span class="n">5</span><span class="rem" id="rem-5">9</span></button>
+      <button class="num-btn" data-num="6"><span class="n">6</span><span class="rem" id="rem-6">9</span></button>
+      <button class="num-btn" data-num="7"><span class="n">7</span><span class="rem" id="rem-7">9</span></button>
+      <button class="num-btn" data-num="8"><span class="n">8</span><span class="rem" id="rem-8">9</span></button>
+      <button class="num-btn" data-num="9"><span class="n">9</span><span class="rem" id="rem-9">9</span></button>
+    </div>
+  </footer>
+
+  <!-- Mode Selection Modal -->
+  <div id="mode-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Select Difficulty</h2>
+        <p>Classic 1–9 Sudoku powered by entropy-graded deduction & real 3D spring-torque physics.</p>
+      </div>
+
+      <div class="mode-grid">
+        <button class="mode-card easy" data-mode="easy">
+          <div class="mode-top">
+            <span class="mode-title">EASY</span>
+            <span class="mode-badge">4–5 Clues / Box · 5 Lives</span>
+          </div>
+          <p class="mode-desc">43 prefilled digits (1–9). Solvable with clean direct logic and ultra-stable damped 3D physics.</p>
+          <div class="mode-tags">
+            <span>43 Givens</span>
+            <span>Overdamped Board</span>
+            <span>3 Hints</span>
+          </div>
+        </button>
+
+        <button class="mode-card medium" data-mode="medium">
+          <div class="mode-top">
+            <span class="mode-title">MEDIUM</span>
+            <span class="mode-badge">3–4 Clues / Box · 4 Lives</span>
+          </div>
+          <p class="mode-desc">32 prefilled digits (1–9). Requires hidden singles, pairs & locked candidates with responsive mass tilt.</p>
+          <div class="mode-tags">
+            <span>32 Givens</span>
+            <span>Pairs & Pointing Logic</span>
+            <span>2 Hints</span>
+          </div>
+        </button>
+
+        <button class="mode-card hard" data-mode="hard">
+          <div class="mode-top">
+            <span class="mode-title">HARD</span>
+            <span class="mode-badge">2–3 Clues / Box · 3 Lives</span>
+          </div>
+          <p class="mode-desc">24 prefilled digits (1–9). High-entropy tricky combinations with unique solutions & live gyroscopic torque.</p>
+          <div class="mode-tags">
+            <span>24 Givens</span>
+            <span>High Entropy Deduction</span>
+            <span>1 Hint</span>
+          </div>
+        </button>
+      </div>
+
+      <div class="controls-hint">
+        <span><strong>PC:</strong> Drag to orbit · Scroll to zoom · Arrows + 1–9</span>
+        <span><strong>Mobile:</strong> Drag to orbit · Pinch to zoom · Tap tiles</span>
+      </div>
+
+      <button id="btn-mode-close" class="secondary-btn hidden">Resume Current Game</button>
+    </div>
+  </div>
+
+  <!-- End Game Modal (Win / Game Over) -->
+  <div id="end-modal" class="modal-backdrop hidden">
+    <div class="modal-card end-card">
+      <div id="end-icon" class="end-icon">✦</div>
+      <h2 id="end-title">PUZZLE SOLVED</h2>
+      <p id="end-subtitle">Equilibrium achieved across all 81 tiles.</p>
+
+      <div class="end-stats">
+        <div class="end-stat">
+          <span>Mode</span>
+          <strong id="end-mode">HARD</strong>
+        </div>
+        <div class="end-stat">
+          <span>Time</span>
+          <strong id="end-time">04:12</strong>
+        </div>
+        <div class="end-stat">
+          <span>Entropy H</span>
+          <strong id="end-entropy">112.4 b</strong>
+        </div>
+        <div class="end-stat">
+          <span>Peak Torque</span>
+          <strong id="end-torque">1.42 N·m</strong>
+        </div>
+      </div>
+
+      <div class="end-actions">
+        <button id="btn-play-again" class="primary-btn">New Puzzle</button>
+        <button id="btn-end-answer" class="emerald-btn">See Answer</button>
+        <button id="btn-change-mode" class="secondary-btn span-2">Change Mode</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
